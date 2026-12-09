@@ -81,11 +81,15 @@ func (p plugin) generateSLOAlertRules(ctx context.Context, slo model.PromSLO, al
 }
 
 func (p plugin) defaultSLOAlertGenerator(slo model.PromSLO, sloAlert model.PromAlertMeta, quick, slow model.MWMBAlert) (*rulefmt.Rule, error) {
-	// Generate the filter labels based on the SLO ids.
-	filterLabels := conventions.GetSLOIDPromLabels(slo)
-
-	// Add the namespace
-	filterLabels["namespace"] = p.config.Namespace
+	// Generate the filter labels based on the SLO ids and the labels carried by
+	// the SLI recording rules. Environment labels such as xgen_environment are
+	// part of those recordings; leaving them out lets one environment's burn
+	// fire another environment's alert when service and SLO names match.
+	filterLabels := utilsdata.MergeLabels(
+		conventions.GetSLOIDPromLabels(slo),
+		slo.Labels,
+		map[string]string{"namespace": p.config.Namespace},
+	)
 	metricFilter := promutils.LabelsToPromFilter(filterLabels)
 
 	// Render the alert template.
