@@ -260,6 +260,46 @@ or
 	}
 }
 
+func TestBurnAlertSelectorsIncludeSLOLabels(t *testing.T) {
+	slo := baseSLO()
+	slo.Labels = map[string]string{"xgen_environment": "qa"}
+
+	plugin, err := pluginslov1testing.NewTestPlugin(
+		t.Context(),
+		pluginslov1testing.TestPluginConfig{PluginConfiguration: MustJSONRawMessage(t, plugin.Config{Namespace: "test-ns"})},
+	)
+	require.NoError(t, err)
+
+	res := pluginslov1.Result{}
+	err = plugin.ProcessSLO(t.Context(), &pluginslov1.Request{SLO: slo, MWMBAlertGroup: baseSLOAlertGroup()}, &res)
+	require.NoError(t, err)
+	require.Len(t, res.SLORules.AlertRules.Rules, 2)
+
+	for _, rule := range res.SLORules.AlertRules.Rules {
+		assert.Contains(t, rule.Expr, `sloth_slo="test", xgen_environment="qa"}`, rule.Alert)
+		assert.NotContains(t, rule.Expr, `sloth_slo="test"}`, rule.Alert)
+	}
+}
+
+func TestBurnAlertSelectorsKeepNamespaceAndCustomLabels(t *testing.T) {
+	slo := baseSLO()
+	slo.Labels = map[string]string{"xgen_environment": "qa", "region": "us-east-1"}
+
+	plugin, err := pluginslov1testing.NewTestPlugin(
+		t.Context(),
+		pluginslov1testing.TestPluginConfig{PluginConfiguration: MustJSONRawMessage(t, plugin.Config{Namespace: "test-ns"})},
+	)
+	require.NoError(t, err)
+
+	res := pluginslov1.Result{}
+	err = plugin.ProcessSLO(t.Context(), &pluginslov1.Request{SLO: slo, MWMBAlertGroup: baseSLOAlertGroup()}, &res)
+	require.NoError(t, err)
+
+	for _, rule := range res.SLORules.AlertRules.Rules {
+		assert.Contains(t, rule.Expr, `namespace="test-ns", region="us-east-1", sloth_id="test-svc-test", sloth_service="test-svc", sloth_slo="test", xgen_environment="qa"}`, rule.Expr)
+	}
+}
+
 func TestPluginSeverityOverride(t *testing.T) {
 	slo := baseSLO()
 	slo.PageAlertMeta.Labels = map[string]string{"severity": "critical"}
